@@ -32,7 +32,9 @@ class TapContactHostApduService : HostApduService() {
         val phone = prefs.getString("phone", "").orEmpty()
         if (name.isBlank() || phone.isBlank()) return SW_NOT_FOUND
 
-        val vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:$name\r\nTEL;TYPE=CELL:$phone\r\nEND:VCARD\r\n"
+        val safeName = name.replace("\\", "\\\\").replace("\r", " ").replace("\n", " ")
+        val safePhone = phone.replace("\r", "").replace("\n", "")
+        val vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:$safeName\r\nTEL;TYPE=CELL:$safePhone\r\nEND:VCARD\r\n"
             .toByteArray(Charsets.UTF_8)
         if (offset >= vcard.size) return SW_OK
         val end = minOf(offset + MAX_CHUNK, vcard.size)

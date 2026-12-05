@@ -2,11 +2,13 @@ package com.gustavofraga.tapcontact
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
+import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract
 import android.graphics.Color
@@ -15,10 +17,12 @@ import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.Window
 import android.widget.Button
 import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import java.nio.charset.Charset
@@ -36,7 +40,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
     private lateinit var nameView: TextView
     private lateinit var phoneView: TextView
     private lateinit var nfcView: TextView
-    private lateinit var receiveButton: Button
+    private var receiveDialog: Dialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +52,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
 
     override fun onResume() {
         super.onResume()
+        startAutomaticReader()
         refreshNfc()
     }
 
@@ -74,8 +79,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         }
         header.addView(logo, LinearLayout.LayoutParams(dp(58), dp(58)))
         val brandCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val brand = label("TapContact", 27f, white, true)
-        brandCol.addView(brand)
+        brandCol.addView(label("TapContact", 27f, white, true))
         brandCol.addView(label("SEU CONTATO A UM TOQUE", 10f, muted, true))
         header.addView(brandCol, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(label("●", 16f, red, true))
@@ -93,7 +97,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         nfcView = label("Verificando NFC…", 14f, muted).apply { gravity = Gravity.CENTER }
         hero.addView(nfcView, margins(top = 8))
         hero.addView(label(
-            "Seu cartão fica disponível para leitura NFC com a tela ligada e o aparelho desbloqueado.",
+            "Este aparelho procura cartões TapContact automaticamente enquanto o app está aberto. Para enviar, deixe o app instalado, com NFC ligado e tela desbloqueada.",
             13f, muted
         ).apply { gravity = Gravity.CENTER }, margins(top = 12))
         root.addView(hero, margins(top = 22))
@@ -103,8 +107,12 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val avatar = TextView(this).apply {
-            text = "GF"
+            text = initials(contactName)
             textSize = 25f
             gravity = Gravity.CENTER
             setTextColor(white)
@@ -113,10 +121,6 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(red, Color.rgb(100, 0, 20))
             ).apply { shape = GradientDrawable.OVAL }
-        }
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
         }
         top.addView(avatar, LinearLayout.LayoutParams(dp(62), dp(62)))
         val details = LinearLayout(this).apply {
@@ -135,18 +139,13 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         val edit = actionButton("✎   EDITAR MEU CONTATO", red, white) { editContact() }
         root.addView(edit, margins(top = 14).apply { height = dp(54) })
 
-        receiveButton = actionButton("◉   RECEBER CONTATO POR NFC", Color.rgb(42, 35, 40), white) {
-            enableReader()
-        }
-        root.addView(receiveButton, margins(top = 10).apply { height = dp(54) })
-
         val note = card().apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
         }
-        note.addView(label("COMO FUNCIONA", 12f, red, true))
+        note.addView(label("PRONTO PARA APROXIMAR", 12f, red, true))
         note.addView(label(
-            "Para enviar: basta deixar este app instalado, NFC ligado e tela desbloqueada. Para receber, abra o TapContact e toque em “Receber contato” antes de aproximar.",
+             "Sem botão de receber: com NFC ligado e o TapContact aberto, este celular procura automaticamente outro TapContact. O aparelho que envia pode ficar com o app fechado, desde que esteja desbloqueado e com NFC ligado.",
             13f, muted
         ), margins(top = 7))
         root.addView(note, margins(top = 18))
@@ -158,26 +157,20 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         refreshProfile()
     }
 
-    private fun enableReader() {
-        val adapter = nfcAdapter
-        if (adapter == null) {
-            showMessage("Este aparelho não possui NFC.")
-            return
-        }
-        if (!adapter.isEnabled) {
-            showMessage("Ative o NFC nas configurações rápidas do Android e tente novamente.")
-            return
-        }
+    private fun startAutomaticReader() {
+        val adapter = nfcAdapter ?: return
+        if (!adapter.isEnabled) return
         try {
             adapter.enableReaderMode(
                 this, this,
-                NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK,
+                NfcAdapter.FLAG_READER_NFC_A or
+                    NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK or
+                    NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS,
                 null
             )
-            nfcView.text = "Modo receber ativo. Aproxime o outro celular."
-            receiveButton.text = "AGUARDANDO OUTRO CELULAR…"
+            nfcView.text = "NFC ativo • Aproximação automática ligada"
         } catch (e: Exception) {
-            showMessage("Não foi possível iniciar a leitura NFC: ${e.localizedMessage}")
+            nfcView.text = "Não foi possível ativar a leitura NFC."
         }
     }
 
@@ -186,17 +179,15 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
     }
 
     override fun onTagDiscovered(tag: Tag) {
-        val iso = IsoDep.get(tag) ?: run {
-            runOnUiThread { showMessage("Dispositivo incompatível. Tente aproximar novamente.") }
-            return
-        }
+        val iso = IsoDep.get(tag) ?: return
+        runOnUiThread { showReceiveProgress() }
         try {
             iso.connect()
             iso.timeout = 5000
             val aid = byteArrayOf(0xF0.toByte(), 0x01, 0x02, 0x03, 0x04, 0x05, 0x06)
             val select = byteArrayOf(0x00, 0xA4.toByte(), 0x04, 0x00, aid.size.toByte()) + aid
             val selectResponse = iso.transceive(select)
-            if (!endsOk(selectResponse)) throw IllegalStateException("O outro aparelho não respondeu como TapContact.")
+            if (!endsOk(selectResponse)) throw IllegalStateException("Este aparelho não está com um cartão TapContact disponível.")
             val out = java.io.ByteArrayOutputStream()
             var offset = 0
             while (offset < 4096) {
@@ -206,7 +197,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
                     (offset and 0xFF).toByte(), 0x00
                 )
                 val response = iso.transceive(command)
-                if (!endsOk(response)) throw IllegalStateException("Não foi possível ler o cartão de contato.")
+                if (!endsOk(response)) throw IllegalStateException("Não foi possível concluir a transferência.")
                 val payload = response.copyOfRange(0, response.size - 2)
                 if (payload.isEmpty()) break
                 out.write(payload)
@@ -217,34 +208,136 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
             val name = Regex("(?im)^FN:(.*)$").find(vcard)?.groupValues?.get(1)?.trim().orEmpty()
             val phone = Regex("(?im)^TEL[^:]*:(.*)$").find(vcard)?.groupValues?.get(1)?.trim().orEmpty()
             if (name.isBlank() || phone.isBlank()) throw IllegalStateException("O cartão recebido está incompleto.")
-            runOnUiThread { showReceivedContact(name, phone) }
+            runOnUiThread {
+                hideReceiveProgress()
+                showReceivedContact(name, phone)
+            }
         } catch (e: Exception) {
-            runOnUiThread { showMessage(e.localizedMessage ?: "Falha na comunicação NFC.") }
+            runOnUiThread {
+                hideReceiveProgress()
+                showMessage(e.localizedMessage ?: "Falha na comunicação NFC.")
+            }
         } finally {
             try { iso.close() } catch (_: Exception) {}
-            runOnUiThread {
-                disableReader()
-                receiveButton.text = "◉   RECEBER CONTATO POR NFC"
-                refreshNfc()
-            }
+            runOnUiThread { refreshNfc() }
         }
     }
 
+    private fun showReceiveProgress() {
+        if (isFinishing) return
+        if (receiveDialog?.isShowing == true) return
+        receiveDialog = progressDialog(
+            "Recebendo contato",
+            "Conexão NFC detectada. Estamos lendo o cartão…"
+        )
+        receiveDialog?.show()
+    }
+
+    private fun hideReceiveProgress() {
+        try { receiveDialog?.dismiss() } catch (_: Exception) {}
+        receiveDialog = null
+    }
+
+    private fun progressDialog(title: String, message: String): Dialog {
+        val dialog = Dialog(this)
+        val box = card().apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(26), dp(24), dp(24))
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val symbol = label("◉", 46f, red, true).apply { gravity = Gravity.CENTER }
+        box.addView(symbol)
+        box.addView(label(title, 20f, white, true).apply {
+            gravity = Gravity.CENTER
+        }, margins(top = 10))
+        val bar = ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(red)
+        }
+        box.addView(bar, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+            gravity = Gravity.CENTER
+            topMargin = dp(18)
+        })
+        box.addView(label(message, 14f, muted).apply {
+            gravity = Gravity.CENTER
+        }, margins(top = 14))
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(box)
+        dialog.setCancelable(false)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+            -2
+        )
+        return dialog
+    }
+
     private fun showReceivedContact(name: String, phone: String) {
-        AlertDialog.Builder(this)
-            .setTitle("Contato recebido!")
-            .setMessage("$name\n$phone")
-            .setNegativeButton("Fechar", null)
-            .setPositiveButton("Salvar na agenda") { _, _ ->
-                val intent = Intent(Intent.ACTION_INSERT).apply {
-                    type = ContactsContract.Contacts.CONTENT_TYPE
-                    putExtra(ContactsContract.Intents.Insert.NAME, name)
-                    putExtra(ContactsContract.Intents.Insert.PHONE, phone)
-                    putExtra(ContactsContract.Intents.Insert.PHONE_TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE)
-                }
-                startActivity(intent)
+        val dialog = Dialog(this)
+        val content = card().apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(24), dp(22), dp(20))
+        }
+        content.addView(label("✓", 42f, red, true).apply { gravity = Gravity.CENTER })
+        content.addView(label("Contato recebido!", 22f, white, true).apply {
+            gravity = Gravity.CENTER
+        }, margins(top = 8))
+        content.addView(label("O cartão chegou com sucesso ao TapContact.", 13f, muted).apply {
+            gravity = Gravity.CENTER
+        }, margins(top = 5, bottom = 18))
+
+        val contact = card().apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val avatar = TextView(this).apply {
+            text = initials(name)
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(white)
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, intArrayOf(red, Color.rgb(100, 0, 20))
+            ).apply { shape = GradientDrawable.OVAL }
+        }
+        row.addView(avatar, LinearLayout.LayoutParams(dp(52), dp(52)))
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        info.addView(label(name, 17f, white, true))
+        info.addView(label(phone, 14f, muted), margins(top = 4))
+        row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+        contact.addView(row)
+        content.addView(contact)
+
+        val save = actionButton("SALVAR NA AGENDA", red, white) {
+            dialog.dismiss()
+            val intent = Intent(Intent.ACTION_INSERT).apply {
+                type = ContactsContract.Contacts.CONTENT_TYPE
+                putExtra(ContactsContract.Intents.Insert.NAME, name)
+                putExtra(ContactsContract.Intents.Insert.PHONE, phone)
+                putExtra(ContactsContract.Intents.Insert.PHONE_TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE)
             }
-            .show()
+            startActivity(intent)
+        }
+        content.addView(save, margins(top = 18).apply { height = dp(52) })
+        val close = actionButton("FECHAR", Color.rgb(43, 35, 40), white) {
+            dialog.dismiss()
+        }
+        content.addView(close, margins(top = 9).apply { height = dp(48) })
+
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(content)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), -2)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), -2)
     }
 
     private fun endsOk(data: ByteArray) =
@@ -273,6 +366,10 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
             }.show()
     }
 
+    private fun initials(value: String): String =
+        value.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+            .take(2).map { it.first().uppercaseChar() }.joinToString("").ifBlank { "TC" }
+
     private fun refreshProfile() {
         if (!::nameView.isInitialized) return
         nameView.text = contactName.ifBlank { "Seu nome ainda não foi definido" }
@@ -284,7 +381,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         nfcView.text = when {
             nfcAdapter == null -> "Este aparelho não possui NFC."
             nfcAdapter?.isEnabled != true -> "NFC encontrado, mas está desligado."
-            else -> "NFC ativo • Cartão pronto para ser lido"
+            else -> "NFC ativo • Aproximação automática ligada"
         }
     }
 
@@ -296,10 +393,10 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
     private fun card() = LinearLayout(this).apply {
         background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.rgb(31, 24, 29), panel)
+            intArrayOf(Color.rgb(34, 23, 29), panel)
         ).apply {
             cornerRadius = dp(22).toFloat()
-            setStroke(dp(1), Color.rgb(65, 35, 45))
+            setStroke(dp(1), Color.rgb(75, 35, 48))
         }
     }
 

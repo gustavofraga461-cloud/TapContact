@@ -1,16 +1,16 @@
-# TapContact
+# TapContact 1.1
 
-Aplicativo Android para preparar um cartão de contato.
+Aplicativo Android de cartão de contato NFC, com identidade visual preta e vermelha.
 
-- Interface preta e vermelha.
-- Cadastro local de nome e telefone.
-- Verificação de disponibilidade do NFC.
-- Créditos: **Desenvolvido por Gustavo Fraga**.
+## Recursos desta versão
+- Cartão digital com nome e telefone salvos localmente.
+- Serviço Android Host Card Emulation (HCE) que disponibiliza o cartão por NFC quando a tela está ligada e desbloqueada, mesmo com a tela principal do app fechada.
+- Modo receptor por NFC dentro do aplicativo.
+- Ao receber, permite abrir a agenda Android para salvar o contato.
+- Crédito: Desenvolvido por Gustavo Fraga.
 
-## Estado desta primeira versão
+## Limitação importante do Android
+Esta implementação usa HCE para enviar e modo leitor para receber. Portanto, o celular que envia pode ficar com o app fechado (instalado, NFC ligado e aparelho desbloqueado). O celular que recebe precisa abrir o TapContact e tocar em “Receber contato” antes da aproximação. O Android não permite garantir uma troca bilateral automática entre dois apps completamente fechados apenas por NFC. Compatibilidade deve ser testada em dois aparelhos Android físicos com NFC.
 
-Esta é a base inicial compilável. Ela ainda **não transfere contatos por NFC**. A troca automática entre dois aparelhos será implementada e testada numa próxima etapa. Detectar que o NFC existe ou está ligado não significa que a transferência esteja pronta.
-
-## Gerar APK
-
-O GitHub Actions compila um APK de depuração a cada push na branch `main`. Abra a aba **Actions**, entre na execução concluída e baixe o artefato `TapContact-debug`.
+## Build
+GitHub Actions executa `gradle :app:assembleDebug` a cada push na branch main e publica o APK como artifact.
